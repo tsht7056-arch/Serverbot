@@ -22,6 +22,8 @@ const CONFIG = {
   version: process.env.MC_VERSION || '1.21.1',
   moveIntervalMinutes: parseFloat(process.env.MOVE_INTERVAL_MIN || '1'),
   reconnectDelaySeconds: parseInt(process.env.RECONNECT_DELAY_SEC || '15'),
+  // رمز عبور برای پلاگین‌های لاگین (مثل AuthMe). خالی بذار اگه سرور لاگین نداره.
+  authPassword: process.env.MC_AUTH_PASSWORD || '',
 };
 // ===============================================
 
@@ -34,9 +36,31 @@ function startBot() {
   });
 
   let moveTimer = null;
+  let authSent = false;
+
+  // ---- هندل کردن لاگین/ریجستر (مثل پلاگین AuthMe) ----
+  function trySendAuth() {
+    if (!CONFIG.authPassword || authSent) return;
+    authSent = true;
+    // اول تلاش برای ریجستر (اگه اکانت جدیده)
+    setTimeout(() => {
+      bot.chat(`/register ${CONFIG.authPassword} ${CONFIG.authPassword}`);
+      console.log('[~] دستور /register ارسال شد');
+    }, 1500);
+    // بعد تلاش برای لاگین (اگه از قبل ریجستر شده بوده)
+    setTimeout(() => {
+      bot.chat(`/login ${CONFIG.authPassword}`);
+      console.log('[~] دستور /login ارسال شد');
+    }, 3500);
+  }
+
+  bot.on('login', () => {
+    trySendAuth();
+  });
 
   bot.on('spawn', () => {
     console.log(`[✓] وصل شد و وارد دنیا شد به عنوان ${CONFIG.username}`);
+    trySendAuth();
 
     // هر X دقیقه یک حرکت کوچیک انجام بده (چرخش + یک جهش)
     moveTimer = setInterval(() => {
@@ -55,6 +79,12 @@ function startBot() {
         console.log('[!] خطا در حرکت:', err.message);
       }
     }, CONFIG.moveIntervalMinutes * 60 * 1000);
+  });
+
+  // نمایش پیام‌های سرور (برای دیدن پاسخ موفق/ناموفق register و login)
+  bot.on('message', (jsonMsg) => {
+    const text = jsonMsg.toString();
+    if (text.trim()) console.log('[چت سرور]', text);
   });
 
   bot.on('kicked', (reason) => {
