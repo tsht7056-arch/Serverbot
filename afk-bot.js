@@ -24,6 +24,8 @@ const CONFIG = {
   reconnectDelaySeconds: parseInt(process.env.RECONNECT_DELAY_SEC || '15'),
   // رمز عبور برای پلاگین‌های لاگین (مثل AuthMe). خالی بذار اگه سرور لاگین نداره.
   authPassword: process.env.MC_AUTH_PASSWORD || '',
+  // حداکثر فاصله مجاز (بلاک) از نقطه اسپاون اولیه - برای جلوگیری از لود چانک اضافه و لگ
+  moveRadius: parseFloat(process.env.MOVE_RADIUS || '10'),
 };
 // ===============================================
 
@@ -37,6 +39,7 @@ function startBot() {
 
   let moveTimer = null;
   let authSent = false;
+  let homePos = null; // نقطه مرکزی (اولین جایی که بات اسپاون شد)
 
   // ---- هندل کردن لاگین/ریجستر (مثل پلاگین AuthMe) ----
   function trySendAuth() {
@@ -62,19 +65,37 @@ function startBot() {
     console.log(`[✓] وصل شد و وارد دنیا شد به عنوان ${CONFIG.username}`);
     trySendAuth();
 
-    // هر X دقیقه یک حرکت کوچیک انجام بده (چرخش + یک جهش)
+    // نقطه مرکزی رو فقط بار اول ثبت کن (بعد از لاگین موفق، موقعیت دقیقه)
+    if (!homePos) {
+      homePos = bot.entity.position.clone();
+      console.log(`[i] نقطه مرکزی ثبت شد: x=${homePos.x.toFixed(1)} z=${homePos.z.toFixed(1)}`);
+    }
+
+    // هر X دقیقه یک حرکت کوچیک انجام بده، محدود به شعاع مشخص حول نقطه مرکزی
     moveTimer = setInterval(() => {
       try {
-        // چرخش تصادفی نگاه
-        const yaw = Math.random() * Math.PI * 2;
+        const pos = bot.entity.position;
+        const dx = pos.x - homePos.x;
+        const dz = pos.z - homePos.z;
+        const distFromHome = Math.sqrt(dx * dx + dz * dz);
+
+        let yaw;
+        if (distFromHome >= CONFIG.moveRadius) {
+          // از محدوده خارج شده -> برگرد به سمت مرکز
+          yaw = Math.atan2(-dx, -dz);
+          console.log(`[i] از محدوده (${distFromHome.toFixed(1)} بلاک) خارج شد، برمی‌گرده به مرکز`);
+        } else {
+          // داخل محدوده -> چرخش آزاد تصادفی
+          yaw = Math.random() * Math.PI * 2;
+        }
         const pitch = (Math.random() - 0.5) * 0.5;
         bot.look(yaw, pitch, true);
 
-        // یک جهش کوتاه
-        bot.setControlState('jump', true);
-        setTimeout(() => bot.setControlState('jump', false), 500);
+        // یک قدم کوتاه به سمتی که نگاه می‌کنه (نه جهش، تا لگ کمتری بده)
+        bot.setControlState('forward', true);
+        setTimeout(() => bot.setControlState('forward', false), 600);
 
-        console.log(`[~] حرکت انجام شد - ${new Date().toLocaleTimeString('fa-IR')}`);
+        console.log(`[~] حرکت انجام شد (فاصله از مرکز: ${distFromHome.toFixed(1)}) - ${new Date().toLocaleTimeString('fa-IR')}`);
       } catch (err) {
         console.log('[!] خطا در حرکت:', err.message);
       }
