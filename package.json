@@ -4,7 +4,7 @@
   "description": "AFK bot to keep Minecraft server online",
   "main": "afk-bot.js",
   "scripts": {
-    "start": "node afk-bot.js"
+    "start": "node multi-bot.js"
   },
   "dependencies": {
     "mineflayer": "^4.20.1"
